@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>톡톡! 영어 물방울</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Jua&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 배경 장식용 구름/기포 -->
+  <div class="bg-decor">
+    <div class="cloud c1"></div>
+    <div class="cloud c2"></div>
+    <div class="cloud c3"></div>
+  </div>
+
+  <!-- 1. 메인 화면 (Day 선택) -->
+  <section id="home-screen" class="screen active">
+    <header class="home-header">
+      <div class="title-badge">6살 영어 듣기 놀이</div>
+      <h1 class="main-title">톡톡! 영어 물방울 🫧</h1>
+      <p class="subtitle">오늘 공부한 Day를 골라 물방울을 터트려 보자!</p>
+      
+      <div class="home-options">
+        <label class="toggle-wrap">
+          <input type="checkbox" id="home-hint-toggle" checked />
+          <span class="toggle-slider"></span>
+          <span class="toggle-label">그림 힌트 보기 😊</span>
+        </label>
+      </div>
+    </header>
+
+    <div id="loading-msg" class="loading-msg">단어장을 불러오는 중이에요... 🫧</div>
+    <div id="day-grid" class="day-grid"></div>
+  </section>
+
+  <!-- 2. 게임 화면 -->
+  <section id="game-screen" class="screen">
+    <header class="game-header">
+      <button id="btn-back" class="icon-btn" aria-label="뒤로 가기">🏠</button>
+      
+      <div class="status-group">
+        <div class="day-pill" id="current-day-label">Day 1</div>
+        <div class="progress-pill">
+          <span id="progress-text">0 / 20</span>
+        </div>
+      </div>
+
+      <label class="toggle-wrap compact" title="그림 힌트 켜기/끄기">
+        <input type="checkbox" id="game-hint-toggle" checked />
+        <span class="toggle-slider"></span>
+        <span class="toggle-label">힌트</span>
+      </label>
+    </header>
+
+    <!-- 물방울이 떠다니는 영역 -->
+    <main id="bubble-arena" class="bubble-arena"></main>
+
+    <!-- 하단 컨트롤 바 -->
+    <footer class="game-footer">
+      <button id="btn-replay" class="replay-btn">
+        <span class="speaker-icon">🔊</span>
+        <span>다시 듣기</span>
+      </button>
+      <div id="feedback-toast" class="feedback-toast">귀 기울여 들어봐요!</div>
+    </footer>
+
+    <!-- 정답 칭찬 팝업 -->
+    <div id="correct-popup" class="correct-popup hidden">
+      <div class="popup-card">
+        <div class="popup-praise">참 잘했어요! 👍</div>
+        <div id="popup-emoji" class="popup-emoji">🍎</div>
+        <div id="popup-word" class="popup-word">apple</div>
+        <div id="popup-meaning" class="popup-meaning">사과</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. 클리어 화면 -->
+  <section id="clear-screen" class="screen">
+    <canvas id="confetti-canvas"></canvas>
+    <div class="clear-card">
+      <div class="clear-stars">⭐⭐⭐</div>
+      <h2 class="clear-title">최고야!<br>20개 모두 성공! 🎉</h2>
+      <div class="clear-stats">
+        <div class="stat-box">
+          <span class="stat-label">공부한 날</span>
+          <span id="clear-day" class="stat-value">Day 1</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">걸린 시간</span>
+          <span id="clear-time" class="stat-value">0분 0초</span>
+        </div>
+      </div>
+      <div class="clear-actions">
+        <button id="btn-retry" class="action-btn primary">다시 하기 🔄</button>
+        <button id="btn-select-day" class="action-btn secondary">다른 날 선택하기 📚</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="script.js"></script>
+</body>
+</html>
