@@ -3,6 +3,7 @@ let allWords = [];
 let currentDay = 1;
 let dayWords = [];
 let remainingWords = [];
+let solvedCount = 0;
 let targetWord = null;
 let showHint = true;
 let isLocked = false;
@@ -10,6 +11,7 @@ let startTime = 0;
 let bubbleObjects = [];
 let animationId = null;
 let confettiId = null;
+let speakTimer = null;
 
 // Web Audio API 컨텍스트 (효과음용)
 let audioCtx = null;
@@ -78,7 +80,7 @@ async function init() {
   document.getElementById('btn-back').addEventListener('click', goHome);
   document.getElementById('btn-replay').addEventListener('click', () => {
     unlockAudio();
-    if (targetWord) speakWord(targetWord.word);
+    if (targetWord && !isLocked) speakWord(targetWord.word);
   });
   document.getElementById('btn-retry').addEventListener('click', () => startGame(currentDay));
   document.getElementById('btn-select-day').addEventListener('click', goHome);
@@ -118,13 +120,21 @@ function showScreen(target) {
 }
 
 function goHome() {
+  clearSpeakTimer();
   stopBubbleLoop();
   stopConfetti();
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   showScreen(homeScreen);
 }
 
-// ===== 모바일 오디오/음성 잠금 해제 =====
+// ===== 타이머 및 모바일 오디오/음성 잠금 해제 =====
+function clearSpeakTimer() {
+  if (speakTimer) {
+    clearTimeout(speakTimer);
+    speakTimer = null;
+  }
+}
+
 function unlockAudio() {
   try {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -134,17 +144,6 @@ function unlockAudio() {
     }
   } catch (e) {
     console.warn('AudioContext 초기화 오류:', e);
-  }
-
-  // iOS Safari SpeechSynthesis 워밍업
-  if ('speechSynthesis' in window) {
-    try {
-      const dummy = new SpeechSynthesisUtterance('');
-      dummy.volume = 0;
-      window.speechSynthesis.speak(dummy);
-    } catch (e) {
-      // 무시
-    }
   }
 }
 
@@ -228,11 +227,20 @@ function speakWord(text) {
 
 // ===== 게임 시작 =====
 function startGame(day) {
+  clearSpeakTimer();
   stopConfetti();
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
   currentDay = day;
-  dayWords = allWords.filter((w) => w.day === day);
+  // 해당 Day의 단어에 고유 uid를 부여해 중복 단어가 있어도 안전하게 관리
+  dayWords = allWords
+    .filter((w) => w.day === day)
+    .map((w, idx) => ({ ...w, uid: `${day}-${w.id}-${idx}` }));
+
   remainingWords = [...dayWords];
+  solvedCount = 0;
   isLocked = false;
+  targetWord = null;
   startTime = Date.now();
 
   currentDayLabel.textContent = `Day ${day}`;
@@ -250,8 +258,7 @@ function startGame(day) {
 }
 
 function updateProgress() {
-  const solved = dayWords.length - remainingWords.length;
-  progressText.textContent = `${solved} / ${dayWords.length}`;
+  progressText.textContent = `${solvedCount} / ${dayWords.length}`;
 }
 
 function updateBubbleHints() {
@@ -270,7 +277,6 @@ function createBubbles(words) {
   const w = Math.max(rect.width, 320);
   const h = Math.max(rect.height, 420);
 
-  // 화면 크기에 맞춰 6살 아이가 누르기 좋은 물방울 크기 계산 (최소 80px)
   const count = words.length;
   const cols = w >= 900 ? 5 : 4;
   const rows = Math.ceil(count / cols);
@@ -293,7 +299,6 @@ function createBubbles(words) {
       <span class="bubble-word">${item.word}</span>
     `;
 
-    // 초기 그리드 위치 + 약간의 랜덤 오프셋으로 겹침 방지
     const col = index % cols;
     const row = Math.floor(index / cols);
     const baseX = col * cellW + (cellW - size) / 2;
@@ -307,8 +312,8 @@ function createBubbles(words) {
       size,
       x: Math.max(4, Math.min(w - size - 4, baseX + jitterX)),
       y: Math.max(4, Math.min(h - size - 4, baseY + jitterY)),
-      vx: (Math.random() - 0.5) * 0.38,
-      vy: (Math.random() - 0.5) * 0.38,
+      vx: (Math.random() - 0.5) * 0.35,
+      vy: (Math.random() - 0.5) * 0.35,
       active: true
     };
 
@@ -333,7 +338,6 @@ function startBubbleLoop() {
       b.x += b.vx;
       b.y += b.vy;
 
-      // 벽 반사
       if (b.x <= 2) { b.x = 2; b.vx = Math.abs(b.vx); }
       if (b.x + b.size >= w - 2) { b.x = w - b.size - 2; b.vx = -Math.abs(b.vx); }
       if (b.y <= 2) { b.y = 2; b.vy = Math.abs(b.vy); }
@@ -365,16 +369,21 @@ function clampAllBubbles() {
 
 // ===== 문제 출제 및 정답 체크 =====
 function nextQuestion() {
-  if (remainingWords.length === 0) {
+  clearSpeakTimer();
+
+  // 화면에 실제로 남아있는(active === true) 물방울들 중에서만 정답을 뽑음!
+  const activeBubbles = bubbleObjects.filter((b) => b.active);
+  if (activeBubbles.length === 0) {
     finishGame();
     return;
   }
-  const idx = Math.floor(Math.random() * remainingWords.length);
-  targetWord = remainingWords[idx];
+
+  const pick = activeBubbles[Math.floor(Math.random() * activeBubbles.length)];
+  targetWord = pick.wordObj;
   feedbackToast.textContent = '소리를 듣고 물방울을 톡! 터트려요';
 
-  setTimeout(() => {
-    if (targetWord && gameScreen.classList.contains('active')) {
+  speakTimer = setTimeout(() => {
+    if (targetWord && gameScreen.classList.contains('active') && !isLocked) {
       speakWord(targetWord.word);
     }
   }, 260);
@@ -384,40 +393,48 @@ function handleBubbleClick(bubbleObj) {
   if (isLocked || !bubbleObj.active || !targetWord) return;
   unlockAudio();
 
-  if (bubbleObj.wordObj.word === targetWord.word) {
-    // 정답!
+  // uid 또는 같은 단어 문자열이 일치하면 정답 처리
+  if (bubbleObj.wordObj.uid === targetWord.uid || bubbleObj.wordObj.word === targetWord.word) {
     isLocked = true;
+    clearSpeakTimer();
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
     playCorrectSound();
     spawnParticles(bubbleObj.x + bubbleObj.size / 2, bubbleObj.y + bubbleObj.size / 2);
 
+    // 1) 즉시 물방울 제거 & 비활성화
     bubbleObj.active = false;
-    bubbleObj.el.style.opacity = '0';
-    bubbleObj.el.style.pointerEvents = 'none';
-    setTimeout(() => bubbleObj.el.remove(), 220);
+    bubbleObj.el.style.display = 'none';
+    bubbleObj.el.remove();
 
-    remainingWords = remainingWords.filter((w) => w.word !== targetWord.word);
+    // 2) 남은 목록에서 제거 및 카운트 +1
+    remainingWords = remainingWords.filter((w) => w.uid !== bubbleObj.wordObj.uid);
+    solvedCount += 1;
     updateProgress();
 
-    // 칭찬 팝업 표시
-    popupEmoji.textContent = targetWord.emoji;
-    popupWord.textContent = targetWord.word;
-    popupMeaning.textContent = targetWord.meaning;
+    // 3) 칭찬 팝업 표시
+    popupEmoji.textContent = bubbleObj.wordObj.emoji;
+    popupWord.textContent = bubbleObj.wordObj.word;
+    popupMeaning.textContent = bubbleObj.wordObj.meaning;
     correctPopup.classList.remove('hidden');
 
+    // 4) 다음 문제로 이동
     setTimeout(() => {
       correctPopup.classList.add('hidden');
       isLocked = false;
       nextQuestion();
-    }, 1150);
+    }, 1000);
   } else {
     // 오답 (부드러운 피드백)
     playWrongSound();
     feedbackToast.textContent = '다시 들어볼까? 😊';
     bubbleObj.el.classList.remove('wrong');
-    void bubbleObj.el.offsetWidth; // 애니메이션 리셋
+    void bubbleObj.el.offsetWidth;
     bubbleObj.el.classList.add('wrong');
-    setTimeout(() => {
-      if (targetWord) speakWord(targetWord.word);
+
+    clearSpeakTimer();
+    speakTimer = setTimeout(() => {
+      if (targetWord && !isLocked) speakWord(targetWord.word);
     }, 350);
   }
 }
@@ -442,6 +459,7 @@ function spawnParticles(cx, cy) {
 
 // ===== 게임 클리어 & 폭죽 애니메이션 =====
 function finishGame() {
+  clearSpeakTimer();
   stopBubbleLoop();
   const elapsedSec = Math.max(1, Math.floor((Date.now() - startTime) / 1000));
   const mins = Math.floor(elapsedSec / 60);
